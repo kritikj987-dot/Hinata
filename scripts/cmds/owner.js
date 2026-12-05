@@ -15,17 +15,17 @@ module.exports = {
 
   onStart: async function ({ api, event }) {
     const ownerText = `╭─ 👑 Oᴡɴᴇʀ Iɴғᴏ 👑 ─╮
-│ 👤 Nᴀᴍᴇ : ᴀʜᴍᴇᴅ Sᴜᴍᴏɴ 亗
-│ 🧸 Nɪᴄᴋ : Sᴜᴍᴏɴ
+│ 👤 Nᴀᴍᴇ : 𝙰𝚢𝚊𝚗 𝙰𝚑𝚖𝚎𝚍 亗
+│ 🧸 Nɪᴄᴋ : 𝙰𝚢𝚊𝚗
 │ 🎂 Aɢᴇ : 19+
 │ 💘 Rᴇʟᴀᴛɪᴏɴ : Sɪɴɢʟᴇ
-│ 🎓 Pʀᴏғᴇssɪᴏɴ : Job
+│ 🎓 Pʀᴏғᴇssɪᴏɴ : vondami
 │ 📚 Eᴅᴜᴄᴀᴛɪᴏɴ : SSC - 2024
-│ 🏡 Lᴏᴄᴀᴛɪᴏɴ : ᴍʏᴍᴇɴsɪɴɢʜ
+│ 🏡 Lᴏᴄᴀᴛɪᴏɴ : Rajshahi 
 ├─ 🔗 Cᴏɴᴛᴀᴄᴛ ─╮
-│ 📘 Facebook : fb.com/AhmedSumon8790
-│ 💬 Messenger: m.me/61576385979018
-│ 📞 WhatsApp : wa.me/01615197003
+│ 📘 Facebook : fb.com/61596197752294
+│ 💬 Messenger: m.me/61596197752294
+│ 📞 WhatsApp : wa.me/01902997786
 ╰────────────────╯`;
 
     try {
