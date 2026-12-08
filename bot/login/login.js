@@ -11,7 +11,7 @@ const path = require('path');
 const readline = require('readline');
 const fs = require("fs-extra");
 const toptp = require("totp-generator");
-const login = require("@eryxenx/fca");
+const login = require("@mahmud-aura/hinata-fca");
 const qr = new (require("qrcode-reader"))();
 const Canvas = require('canvas');
 const https = require('https');
@@ -44,7 +44,7 @@ const {
 } = require("fs-extra");
 const handlerWhenListenHasError = require("./handlerWhenListenHasError.js");
 const checkLiveCookie = require("./checkLiveCookie.js");
-const { buildHumanizeOptions, applyHumanizerToApi } = require("./humanizerOptions.js");
+const { buildHumanizeOptions, applyHumanizerToApi, applyHumanizerDetectors } = require("./humanizerOptions.js");
 const {
   callbackListenTime,
   storage5Message
@@ -561,15 +561,35 @@ async function startBot(_0x3cad9e) {
     await stopListening();
   }
   log.info("LOGIN FACEBOOK", getText("login", "currentlyLogged"));
-  const fcaVersion = (() => { try { return JSON.parse(require("fs").readFileSync(require.resolve("@eryxenx/fca").replace(/index\.js$/, "package.json"), "utf8")).version; } catch { return "unknown"; } })();
-  log.info("FCA", `@eryxenx/fca v${fcaVersion}`);
+  const fcaVersion = (() => {
+    try {
+      return require("@mahmud-aura/hinata-fca/package.json").version;
+    } catch {
+      try {
+        return JSON.parse(require("fs").readFileSync(require.resolve("@mahmud-aura/hinata-fca").replace(/index\.js$/, "package.json"), "utf8")).version;
+      } catch {
+        return "6.0.10";
+      }
+    }
+  })();
+  log.info("FCA", `@mahmud-aura/hinata-fca v${fcaVersion}`);
   try {
     var _0x41cca2 = path.join(process.cwd(), "account.txt");
     var _0x11ae53 = fs.readFileSync(_0x41cca2, 'utf8');
     var _0x372cb5 = JSON.parse(_0x11ae53);
     log.success("APPSTATE", "Appstate Verified Successfully.");
-  } catch {
-    return log.warn('APPSTATE', "Appstate Cookie Not Found.");
+  } catch (e) {
+    // A fresh clone ships account.txt holding placeholder text, so "not found"
+    // would be misleading: the file is right there, it just has no cookies yet.
+    const where = path.join(process.cwd(), "account.txt");
+    if (e instanceof SyntaxError) {
+      log.warn("APPSTATE", `No cookies yet. Open ${where} and replace the placeholder text with your Facebook cookie JSON.`);
+    } else if (e && e.code === "ENOENT") {
+      log.warn("APPSTATE", `account.txt is missing. Create ${where} and paste your Facebook cookie JSON into it.`);
+    } else {
+      log.warn("APPSTATE", `Could not read account.txt: ${e && e.message ? e.message : e}`);
+    }
+    return;
   }
   changeFbStateByCode = true;
   (function _0x3592ba(_0x812929) {
@@ -599,7 +619,7 @@ async function startBot(_0x3cad9e) {
       global.GoatBot.botID = _0x4d5048.getCurrentUserID();
       log.info("LOGIN FACEBOOK", getText("login", 'loginSuccess'));
 
-      // ✅ sessionGuard — appstate corruption ও silent logout থেকে protect
+      // ✅ sessionGuard — appstate corruption ও silent logout থেকে protect (যদি সমর্থিত থাকে)
       try {
         if (typeof _0x4d5048.sessionGuard === "function") {
           const accountPath = path.join(process.cwd(), "account.txt");
@@ -613,10 +633,6 @@ async function startBot(_0x3cad9e) {
         log.warn("SESSION GUARD", "Could not start: " + (sgErr.message || sgErr));
       }
 
-      // ✅ E2EE — auto-connected inside @eryxenx/fca (loginHelper.js) already;
-      // calling connectE2EE() again here would open a second, redundant
-      // connection on the same bridge and can race with the listener that
-      // @eryxenx/fca already wired into api.listenMqtt. Nothing to do here.
       if (_0x4d5048.e2ee && typeof _0x4d5048.e2ee.isConnected === "function") {
         log.info("E2EE", _0x4d5048.e2ee.isConnected() ? "Signal Protocol connected" : "Not connected yet (non-fatal)");
       }
@@ -798,7 +814,34 @@ async function startBot(_0x3cad9e) {
       async function _0x290401(_0x570bf7, _0xb100c2) {
         if (_0x570bf7) {
           global.responseUptimeCurrent = responseUptimeError;
-          if (_0x570bf7.error == "Not logged in" || _0x570bf7.error == "Not logged in." || _0x570bf7.error == "Connection refused: Server unavailable") {
+          const _blockReason = _0x570bf7 && _0x570bf7.reason;
+          const _blockStr = String((_0x570bf7 && _0x570bf7.error) || _0x570bf7 || "");
+          if (_blockReason === "login_blocked" || _blockReason === "checkpoint" || _0x570bf7.type === "account_inactive" || /login_blocked|account_inactive|checkpoint/i.test(_blockStr)) {
+            global.statusAccountBot = "can't login";
+            log.err("SESSION", "Facebook blocked/invalidated this session (" + (_blockReason || _blockStr) + "). Not restarting — update account.txt with fresh cookies, then restart the bot.");
+            if (!_0x54729a) {
+              await handlerWhenListenHasError({
+                'api': _0x4d5048,
+                'threadModel': _0xedf862,
+                'userModel': _0x5c414a,
+                'dashBoardModel': _0x1f9059,
+                'globalModel': _0x366d79,
+                'threadsData': _0x3b31e7,
+                'usersData': _0x84ef91,
+                'dashBoardData': _0x59866b,
+                'globalData': _0x2a1319,
+                'error': _0x570bf7
+              });
+              _0x54729a = true;
+            }
+            return;
+          }
+          if (_0x570bf7.error == "Connection refused: Server unavailable") {
+            log.warn("LISTEN_MQTT", "Facebook MQTT endpoint unreachable (transient) — fca will reconnect, not restarting.");
+            global.statusAccountBot = "good";
+            return;
+          }
+          if (_0x570bf7.error == "Not logged in" || _0x570bf7.error == "Not logged in.") {
             const _safeErr2 = _0x570bf7 && typeof _0x570bf7 === 'object' ? { error: _0x570bf7.error || String(_0x570bf7) } : _0x570bf7;
             log.err("NOT LOGGEG IN", getText("login", "notLoggedIn"), _safeErr2);
             global.responseUptimeCurrent = responseUptimeError;
@@ -817,9 +860,6 @@ async function startBot(_0x3cad9e) {
                 'error': _0x570bf7
               });
               _0x54729a = true;
-            }
-            if (global.GoatBot.config.autoRestartWhenListenMqttError) {
-              process.exit(0x2);
             }
             return;
           } else {
@@ -912,9 +952,10 @@ async function startBot(_0x3cad9e) {
       await stopListening();
       global.GoatBot.Listening = _0x4d5048.listenMqtt(_0xb703d8());
       global.GoatBot.callBackListen = _0x290401;
-      // The humanizer instance is created inside listenMqtt, so sync the
-      // current config onto it now (and after every listener restart below).
-      applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
+      try {
+        applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
+        applyHumanizerDetectors(_0x4d5048);
+      } catch (_0x5a7e11) {}
       if (global.GoatBot.config.serverUptime.enable == true && !global.GoatBot.config.dashBoard?.['enable'] && !global.serverUptimeRunning) {
         const _0x155439 = require("http");
         const _0x14ff60 = require('express');
@@ -957,7 +998,10 @@ async function startBot(_0x3cad9e) {
             await stopListening();
             await sleep(0x3e8);
             global.GoatBot.Listening = _0x4d5048.listenMqtt(_0xb703d8());
-            applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
+            try {
+              applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
+              applyHumanizerDetectors(_0x4d5048);
+            } catch (_0x4c1d22) {}
             log.info('LISTEN_MQTT', getText('login', 'restartListenMessage2'));
           } catch (_0x5e1259) {
             log.err('LISTEN_MQTT', getText('login', "restartListenMessageError"), _0x5e1259);
