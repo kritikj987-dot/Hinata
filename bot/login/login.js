@@ -11,7 +11,7 @@ const path = require('path');
 const readline = require('readline');
 const fs = require("fs-extra");
 const toptp = require("totp-generator");
-const login = require("@mahmud-aura/hinata-fca");
+const login = require("@eryxenxdev/fca-v2");
 const qr = new (require("qrcode-reader"))();
 const Canvas = require('canvas');
 const https = require('https');
@@ -561,18 +561,8 @@ async function startBot(_0x3cad9e) {
     await stopListening();
   }
   log.info("LOGIN FACEBOOK", getText("login", "currentlyLogged"));
-  const fcaVersion = (() => {
-    try {
-      return require("@mahmud-aura/hinata-fca/package.json").version;
-    } catch {
-      try {
-        return JSON.parse(require("fs").readFileSync(require.resolve("@mahmud-aura/hinata-fca").replace(/index\.js$/, "package.json"), "utf8")).version;
-      } catch {
-        return "6.0.10";
-      }
-    }
-  })();
-  log.info("FCA", `@mahmud-aura/hinata-fca v${fcaVersion}`);
+  const fcaVersion = (() => { try { return JSON.parse(require("fs").readFileSync(require.resolve("@eryxenxdev/fca-v2").replace(/index\.js$/, "package.json"), "utf8")).version; } catch { return "unknown"; } })();
+  log.info("FCA", `@eryxenxdev/fca-v2 v${fcaVersion}`);
   try {
     var _0x41cca2 = path.join(process.cwd(), "account.txt");
     var _0x11ae53 = fs.readFileSync(_0x41cca2, 'utf8');
@@ -619,7 +609,7 @@ async function startBot(_0x3cad9e) {
       global.GoatBot.botID = _0x4d5048.getCurrentUserID();
       log.info("LOGIN FACEBOOK", getText("login", 'loginSuccess'));
 
-      // ✅ sessionGuard — appstate corruption ও silent logout থেকে protect (যদি সমর্থিত থাকে)
+      // ✅ sessionGuard — appstate corruption ও silent logout থেকে protect
       try {
         if (typeof _0x4d5048.sessionGuard === "function") {
           const accountPath = path.join(process.cwd(), "account.txt");
@@ -633,6 +623,10 @@ async function startBot(_0x3cad9e) {
         log.warn("SESSION GUARD", "Could not start: " + (sgErr.message || sgErr));
       }
 
+      // ✅ E2EE — auto-connected inside @eryxenxdev/fca-v2 (loginHelper.js) already;
+      // calling connectE2EE() again here would open a second, redundant
+      // connection on the same bridge and can race with the listener that
+      // @eryxenxdev/fca-v2 already wired into api.listenMqtt. Nothing to do here.
       if (_0x4d5048.e2ee && typeof _0x4d5048.e2ee.isConnected === "function") {
         log.info("E2EE", _0x4d5048.e2ee.isConnected() ? "Signal Protocol connected" : "Not connected yet (non-fatal)");
       }
@@ -814,6 +808,10 @@ async function startBot(_0x3cad9e) {
       async function _0x290401(_0x570bf7, _0xb100c2) {
         if (_0x570bf7) {
           global.responseUptimeCurrent = responseUptimeError;
+          // A blocked / invalidated session (login_blocked, account_inactive) is
+          // terminal until the operator supplies fresh cookies. Restarting here
+          // would re-authenticate with the same dead session and raise the
+          // account risk score, so report it once and stop instead of looping.
           const _blockReason = _0x570bf7 && _0x570bf7.reason;
           const _blockStr = String((_0x570bf7 && _0x570bf7.error) || _0x570bf7 || "");
           if (_blockReason === "login_blocked" || _blockReason === "checkpoint" || _0x570bf7.type === "account_inactive" || /login_blocked|account_inactive|checkpoint/i.test(_blockStr)) {
@@ -837,6 +835,11 @@ async function startBot(_0x3cad9e) {
             return;
           }
           if (_0x570bf7.error == "Connection refused: Server unavailable") {
+            // Transient network hiccup: Facebook's MQTT endpoint was briefly
+            // unreachable. This is NOT an auth failure — fca's autoReconnect
+            // already retries the socket. Restarting the whole bot here would
+            // re-login from the same IP on every blip, and that failed-auth
+            // burst is what escalates a temporary block into a suspension.
             log.warn("LISTEN_MQTT", "Facebook MQTT endpoint unreachable (transient) — fca will reconnect, not restarting.");
             global.statusAccountBot = "good";
             return;
@@ -861,6 +864,9 @@ async function startBot(_0x3cad9e) {
               });
               _0x54729a = true;
             }
+            // The session is dead until fresh cookies are supplied. Do NOT
+            // process.exit(2): index.js would restart and re-authenticate from
+            // the same IP, which is exactly what deepens the block.
             return;
           } else {
             if (_0x570bf7 == "Connection closed." || _0x570bf7 == "Connection closed by user.") {
@@ -952,10 +958,12 @@ async function startBot(_0x3cad9e) {
       await stopListening();
       global.GoatBot.Listening = _0x4d5048.listenMqtt(_0xb703d8());
       global.GoatBot.callBackListen = _0x290401;
-      try {
-        applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
-        applyHumanizerDetectors(_0x4d5048);
-      } catch (_0x5a7e11) {}
+      // The humanizer instance is created inside listenMqtt, so sync the
+      // current config onto it now (and after every listener restart below).
+      applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
+      // A reply or reaction has no prefix, so the humanizer needs GoatBot's
+      // own lookups to know whether an answer will follow.
+      applyHumanizerDetectors(_0x4d5048);
       if (global.GoatBot.config.serverUptime.enable == true && !global.GoatBot.config.dashBoard?.['enable'] && !global.serverUptimeRunning) {
         const _0x155439 = require("http");
         const _0x14ff60 = require('express');
@@ -998,10 +1006,10 @@ async function startBot(_0x3cad9e) {
             await stopListening();
             await sleep(0x3e8);
             global.GoatBot.Listening = _0x4d5048.listenMqtt(_0xb703d8());
-            try {
-              applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
-              applyHumanizerDetectors(_0x4d5048);
-            } catch (_0x4c1d22) {}
+            applyHumanizerToApi(_0x4d5048, global.GoatBot.config);
+            // A reply or reaction has no prefix, so the humanizer needs GoatBot's
+            // own lookups to know whether an answer will follow.
+            applyHumanizerDetectors(_0x4d5048);
             log.info('LISTEN_MQTT', getText('login', 'restartListenMessage2'));
           } catch (_0x5e1259) {
             log.err('LISTEN_MQTT', getText('login', "restartListenMessageError"), _0x5e1259);
